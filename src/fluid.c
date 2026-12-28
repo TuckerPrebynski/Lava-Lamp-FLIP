@@ -633,72 +633,69 @@ static void grid_boundaries(FluidGrid *g)
 }
 void grid_project(FluidSim *sim, int iterations, float dt)
 {
-    if (dt <= 0.0f) return;
+    if (dt <= 0.0f || sim->particles.count == 0)
+        return;
 
     FluidGrid *g = &sim->grid;
 
+    const float omega = 1.7f;
+    const float density_rate = 0.5f;
+
+    static const float inv_faces[5] = {
+        0.0f, 1.0f, 0.5f, 1.0f/3.0f, 0.25f
+    };
+
     grid_boundaries(g);
 
-    // Start a fresh pressure solve
-    memset(g->pressure, 0, sizeof(g->pressure));
+    // Calculate the target divergence only once.
+    const float inv_rest =
+        (float)SIM_CELLS / sim->particles.count;
+
+    for (int i = 0; i < SIM_CELLS; i++) {
+        g->divergence[i] = density_rate *
+            (g->particle_density[i] * inv_rest - 1.0f);
+    }
 
     for (int iter = 0; iter < iterations; iter++) {
 
         for (int y = 0; y < SIM_H; y++) {
             for (int x = 0; x < SIM_W; x++) {
 
-                // Compute divergence at this cell
+                const int c = CELL_IDX(x, y);
+
+                const int l = U_IDX(x, y);
+                const int r = l + 1;
+
+                const int t = V_IDX(x, y);
+                const int b = t + SIM_W;
+
+                // Actual divergence minus desired divergence.
                 float div =
-                    g->u[U_IDX(x + 1, y)] -
-                    g->u[U_IDX(x, y)] +
-                    g->v[V_IDX(x, y + 1)] -
-                    g->v[V_IDX(x, y)];
+                    g->u[r] - g->u[l] +
+                    g->v[b] - g->v[t] -
+                    g->divergence[c];
 
-                // Count faces not blocked by walls
-                int n = 0;
+                // Number of open faces.
+                int n = 4
+                    - (x == 0)
+                    - (x == SIM_W - 1)
+                    - (y == 0)
+                    - (y == SIM_H - 1);
 
-                if (x > 0)         n++;
-                if (x < SIM_W - 1) n++;
-                if (y > 0)         n++;
-                if (y < SIM_H - 1) n++;
+                float correction =
+                    omega * div * inv_faces[n];
 
-                if (n == 0) continue;
-
-                // Distribute the divergence correction
-                //float correction = div / (float)n;
-                const float density_rate = 0.5f;
-
-                float rest_density =
-                    (float)sim->particles.count / SIM_CELLS;
-
-                if (rest_density > 0.0f) {
-
-                    float density =
-                        g->particle_density[CELL_IDX(x, y)];
-
-                    float error =
-                        density / rest_density - 1.0f;
-
-                    div -= density_rate * error;
-                }
-
-                float correction = div / (float)n;
                 if (x > 0)
-                    g->u[U_IDX(x, y)] += correction;
+                    g->u[l] += correction;
 
                 if (x < SIM_W - 1)
-                    g->u[U_IDX(x + 1, y)] -= correction;
+                    g->u[r] -= correction;
 
                 if (y > 0)
-                    g->v[V_IDX(x, y)] += correction;
+                    g->v[t] += correction;
 
                 if (y < SIM_H - 1)
-                    g->v[V_IDX(x, y + 1)] -= correction;
-
-                // Accumulate pressure, assuming
-                // density = 1 and cell size = 1
-                g->pressure[CELL_IDX(x, y)] -=
-                    correction / dt;
+                    g->v[b] -= correction;
             }
         }
     }
@@ -719,7 +716,7 @@ void fluid_step(FluidSim *sim, float dt, float gx, float gy)
     apply_surface_tension(sim, dt);
 
     // 3. Make the grid velocity field incompressible.
-    grid_project(sim, 80, dt);
+    grid_project(sim, 30, dt);
     // 4. Transfer corrected velocities back to particles.
     grid_particle_advect(sim,dt);
 

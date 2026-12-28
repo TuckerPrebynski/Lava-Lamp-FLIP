@@ -54,7 +54,6 @@ typedef struct {
     float v_old[SIM_W * (SIM_H + 1)];
     // Incompressibility calculations
     float divergence[SIM_CELLS];
-    float pressure[SIM_CELLS];
 
     // Wax occupancy, used for rendering
     float wax_fraction[SIM_CELLS];
