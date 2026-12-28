@@ -438,7 +438,7 @@ void fluid_paint(FluidSim *sim, float u, float v, int add) {
     }
     fluid_rebuild_wax(sim);
 }
-inline static void buoyancy_lambda(ParticleSet *p,int i, float dt, float gx, float gy){
+inline static void buoyancy_lambda(ParticleSet *p,int i, float dt, float gx_t, float gy_t){
         float T = p->temperature[i];
         float relative_density;
 
@@ -450,8 +450,8 @@ inline static void buoyancy_lambda(ParticleSet *p,int i, float dt, float gx, flo
                 BACKGROUND_BETA * (BACKGROUND_REF - T);
         }
 
-        p->vx[i] += relative_density * gx * dt;
-        p->vy[i] += relative_density * gy * dt;
+        p->vx[i] += relative_density * gx_t;
+        p->vy[i] += relative_density * gy_t;
 }
 //contains 
 static void combined_particle_grid_buoyancy_diffuse(FluidSim *sim, float dt, float gx,float gy){
@@ -471,11 +471,13 @@ static void combined_particle_grid_buoyancy_diffuse(FluidSim *sim, float dt, flo
         EXCHANGERATE * dt,
         0.0f, 1.0f
     );
+    float gx_t = gx*dt;
+    float gy_t = gy*dt;
     for (int i = 0; i < p->count; i++) {
         //diffuse temps
         diffuse_lambda(g,p,i,alpha);
         //apply buoyancy 
-        buoyancy_lambda(p, i, dt, gx, gy);
+        buoyancy_lambda(p, i, dt, gx_t, gy_t);
         //then push particles to grid
         float x = p->x[i];
         float y = p->y[i];
@@ -624,18 +626,14 @@ static void grid_particle_advect(FluidSim *sim, float dt){
 
         // FLIP: preserve particle momentum and
         // incorporate the change in grid velocity.
-        float flip_x = p->vx[i] + pic_x - old_x;
-        float flip_y = p->vy[i] + pic_y - old_y;
-
-        // Blend both results.
+        
         p->vx[i] =
-            (1.0f - flip_ratio) * pic_x +
-            flip_ratio * flip_x;
+            pic_x + flip_ratio * (p->vx[i] - old_x);
 
         p->vy[i] =
-            (1.0f - flip_ratio) * pic_y +
-            flip_ratio * flip_y;
-        //apply particle velocity
+            pic_y + flip_ratio * (p->vy[i] - old_y);
+        // Blend both results.
+               //apply particle velocity
         advect_lambda(p,i,dt);
         wax_desity_lamda(p,g,i);
     }
