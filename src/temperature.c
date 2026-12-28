@@ -89,83 +89,70 @@ float cooler_strength(float y)
         0.0f, 1.0f
     );
 }
-void conduct_temp(FluidSim *sim, float dt)
+static void conduct_and_deposit_temp(
+    FluidSim *sim, float dt)
 {
     ParticleSet *p = &sim->particles;
-
-    
-
-    for (int i = 0; i < p->count; i++) {
-
-        //if (p->phase[i] != PHASE_WAX)
-         //   continue;
-
-        float T = p->temperature[i];
-        float x = p->x[i];
-        float y = p->y[i];
-
-        float heating =
-            HEATINGRATE *
-            heater_strength(p->x[i], p->y[i]) *
-            (HOT - T);
-
-        float cooling =
-            (COOLINGRATE * cooler_strength(y) +
-            SIDE_COOLING * wall_cooling_strength(x) +
-            BULK_COOLING
-             )*
-            (COLD - T);
-
-        p->temperature[i] = clampf(
-            T + dt * (heating + cooling),
-            0.0f, 1.0f
-        );
-    }
-}
-static void particle_temperature_grid(FluidSim *sim)
-{
     FluidGrid *g = &sim->grid;
-    ParticleSet *p = &sim->particles;
 
     memset(g->temperature, 0,
            sizeof(g->temperature));
 
     for (int i = 0; i < p->count; i++) {
 
+        float x = p->x[i];
+        float y = p->y[i];
+        float T = p->temperature[i];
+
+        // External thermal exchange.
+        float heating =
+            HEATINGRATE *
+            heater_strength(x, y) *
+            (HOT - T);
+
+        float cooling =
+            (COOLINGRATE * cooler_strength(y) +
+             SIDE_COOLING * wall_cooling_strength(x) +
+             BULK_COOLING) * (COLD - T);
+
+        T = clampf(T + dt * (heating + cooling),
+                   0.0f, 1.0f);
+
+        p->temperature[i] = T;
+
+        // Immediately deposit updated temperature.
         Stencil s = make_stencil(
-            p->x[i] - 0.5f,
-            p->y[i] - 0.5f,
+            x - 0.5f,
+            y - 0.5f,
             SIM_W, SIM_H
         );
 
         for (int k = 0; k < 4; k++) {
-
-            int j = s.index[k];
-
-            g->temperature[j] +=
-                p->temperature[i] * s.weight[k];
+            g->temperature[s.index[k]] +=
+                T * s.weight[k];
         }
     }
 
+    // Normalize temperature.
     for (int j = 0; j < SIM_CELLS; j++) {
 
-        if (g->particle_density[j] > 1e-6f) {
+        float d = g->particle_density[j];
 
-            g->temperature[j] /=
-                g->particle_density[j];
-
-        } else {
-            g->temperature[j] = 0.5f;
-        }
+        g->temperature[j] =
+            d > 1e-6f
+            ? g->temperature[j] / d
+            : 0.5f;
     }
 }
+
 void diffuse_temperature(FluidSim *sim, float dt)
 {
+    conduct_and_deposit_temp(sim,dt);
     FluidGrid *g = &sim->grid;
     ParticleSet *p = &sim->particles;
 
 
-    particle_temperature_grid(sim);
+    //particle_temperature_grid(sim);
 
     float alpha = clampf(
         EXCHANGERATE * dt,

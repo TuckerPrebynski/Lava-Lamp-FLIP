@@ -25,7 +25,6 @@ float heater_strength(float x, float y);
 
 float cooler_strength(float y);
 
-void conduct_temp(FluidSim *sim, float dt);
 
 void diffuse_temperature(FluidSim *sim, float dt);
 #endif // !__TEMP__TEMP

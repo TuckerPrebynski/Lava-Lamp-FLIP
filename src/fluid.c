@@ -708,7 +708,7 @@ void fluid_step(FluidSim *sim, float dt, float gx, float gy)
     if (dt <= 0.0f) return;
 
     // 1. Apply external forces to particles.
-    conduct_temp(sim,dt);
+    //conduct_temp(sim,dt);
     diffuse_temperature(sim,dt);
     // 2. Transfer particle velocities onto the grid.
     combined_particle_grid_buoyancy(sim,dt,gx,gy);
