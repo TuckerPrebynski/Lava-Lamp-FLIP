@@ -25,17 +25,9 @@ static void deposit(
     }
 }
 
-
-
-
-static int ellipse(float u, float v, float cx, float cy, float rx, float ry) {
-    const float dx = (u - cx) / rx;
-    const float dy = (v - cy) / ry;
-    return dx * dx + dy * dy <= 1.0f;
-}
-
 static int initial_wax(float u, float v) {
     /* These are initial conditions for testing pixels, NOT simulated motion. */
+    (void) u;
     return (v > .7);
    }
 
@@ -389,7 +381,7 @@ void fluid_paint(FluidSim *sim, float u, float v, int add) {
     }
     fluid_rebuild_wax(sim);
 }
-inline static void buoyancy_lambda(ParticleSet *p,int i, float dt, float gx_t, float gy_t){
+inline static void buoyancy_lambda(ParticleSet *p,int i, float gx_t, float gy_t){
         float T = p->temperature[i];
         float relative_density;
 
@@ -428,7 +420,7 @@ static void combined_particle_grid_buoyancy_diffuse(FluidSim *sim, float dt, flo
         //diffuse temps
         diffuse_lambda(g,p,i,alpha);
         //apply buoyancy 
-        buoyancy_lambda(p, i, dt, gx_t, gy_t);
+        buoyancy_lambda(p, i, gx_t, gy_t);
         //then push particles to grid
         float x = p->x[i];
         float y = p->y[i];
@@ -520,10 +512,8 @@ inline static void wax_desity_lamda(ParticleSet *p, FluidGrid *g,int i){
             int j = s.index[k];
             float w = s.weight[k];
 
-            // Every particle contributes to total density.
             g->particle_density[j] += w;
 
-            // Only wax particles contribute to wax density.
             if (p->phase[i] == PHASE_WAX) {
                 g->wax_fraction[j] += w;
             }
@@ -566,25 +556,19 @@ static void grid_particle_advect(FluidSim *sim, float dt){
             x - 0.5f, y,
             SIM_W, SIM_H + 1
         );
-
-        // PIC: sample the new grid velocity.
+    
         float pic_x = sample(g->u, &su);
         float pic_y = sample(g->v, &sv);
 
-        // Sample the previous grid velocity.
         float old_x = sample(g->u_scratch, &su);
         float old_y = sample(g->v_scratch, &sv);
 
-        // FLIP: preserve particle momentum and
-        // incorporate the change in grid velocity.
-        
+        //calc flip velocity 
         p->vx[i] =
             pic_x + flip_ratio * (p->vx[i] - old_x);
 
         p->vy[i] =
             pic_y + flip_ratio * (p->vy[i] - old_y);
-        // Blend both results.
-               //apply particle velocity
         advect_lambda(p,i,dt);
         wax_desity_lamda(p,g,i);
     }
