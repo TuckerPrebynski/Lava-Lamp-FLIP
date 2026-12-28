@@ -7,13 +7,13 @@
 enum { SIM_W = 24, SIM_H = 64, SIM_CELLS = SIM_W * SIM_H };
 enum { PARTICLES_PER_CELL = 4, MAX_PARTICLES = SIM_CELLS * PARTICLES_PER_CELL };
 enum { PHASE_BACKGROUND = 0, PHASE_WAX = 1 };
+#define INVALID_CURVATURE 2.0f
 
 //buoyancy defines
 #define WAX_BETA 0.5f
 #define BACKGROUND_BETA 0.18f 
 #define WAX_NEUTRAL 0.55f 
 #define BACKGROUND_REF 0.5f
-
 //advect defines
 #define MARGIN 0.05f 
 #define XMIN MARGIN

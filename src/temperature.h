@@ -21,9 +21,7 @@
 #define HOT 1.0f
 #define COLD 0.15f
 
-float heater_strength(float x, float y);
 
-float cooler_strength(float y);
 
 void conduct_and_deposit_temp(FluidSim *sim, float dt);
 

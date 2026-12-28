@@ -1,6 +1,6 @@
 #include "fluid.h"
 #include "temperature.h"
-
+#include "grid_math.h"
 #include <math.h>
 #include <string.h>
 
@@ -8,46 +8,8 @@
 #define V_IDX(x, y)    ((y) * SIM_W + (x))
 #define CELL_IDX(x, y) ((y) * SIM_W + (x))
 
-static float clampf(float x, float lo, float hi)
-{
-    if (x < lo) return lo;
-    if (x > hi) return hi;
-    return x;
-}
 
-static Stencil make_stencil(
-    float x, float y,
-    int width, int height)
-{
-    x = clampf(x, 0.0f, (float)(width - 1));
-    y = clampf(y, 0.0f, (float)(height - 1));
 
-    int x0 = (int)x;
-    int y0 = (int)y;
-
-    int x1 = x0 + 1 < width ? x0 + 1 : x0;
-    int y1 = y0 + 1 < height ? y0 + 1 : y0;
-
-    float dx = x - x0;
-    float dy = y - y0;
-
-    Stencil s = {
-        .index = {
-            x0 + y0 * width,  // bottom left
-            x1 + y0 * width,  // bottom right
-            x1 + y1 * width,  // top right
-            x0 + y1 * width   // top left
-        },
-        .weight = {
-            (1.0f - dx) * (1.0f - dy),
-            dx * (1.0f - dy),
-            dx * dy,
-            (1.0f - dx) * dy
-        }
-    };
-
-    return s;
-}
 static void deposit(
     float *grid,
     float *weights,
@@ -63,18 +25,7 @@ static void deposit(
     }
 }
 
-static float sample(
-    const float *grid,
-    const Stencil *s)
-{
-    float value = 0.0f;
 
-    for (int k = 0; k < 4; k++) {
-        value += grid[s->index[k]] * s->weight[k];
-    }
-
-    return value;
-}
 
 
 static int ellipse(float u, float v, float cx, float cy, float rx, float ry) {
@@ -251,8 +202,8 @@ static float face_curvature(
     int a,
     int b)
 {
-    if (!isnan(g->curvature[a]) &&
-        !isnan(g->curvature[b])) {
+    if ((g->curvature[a] != INVALID_CURVATURE) &&
+        (g->curvature[b] != INVALID_CURVATURE)) {
 
         return 0.5f * (
             g->curvature[a] +
@@ -260,10 +211,10 @@ static float face_curvature(
         );
     }
 
-    if (!isnan(g->curvature[a]))
+    if (g->curvature[a] != INVALID_CURVATURE)
         return g->curvature[a];
 
-    if (!isnan(g->curvature[b]))        
+    if (g->curvature[b] != INVALID_CURVATURE)        
             return g->curvature[b];
 
     return 0.0f;
@@ -291,7 +242,7 @@ static void compute_curvature(FluidGrid *g)
 
             float mag2 = fx * fx + fy * fy;
 
-            g->curvature[c] = NAN;
+            g->curvature[c] = INVALID_CURVATURE;
 
             // No meaningful interface here.
             if (mag2 < 0.0004f)
