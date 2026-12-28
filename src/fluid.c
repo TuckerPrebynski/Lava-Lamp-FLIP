@@ -459,7 +459,7 @@ inline static void buoyancy_lambda(ParticleSet *p,int i, float dt, float gx, flo
         p->vx[i] += relative_density * gx * dt;
         p->vy[i] += relative_density * gy * dt;
 }
-static void combined_particle_grid_buoyancy(FluidSim *sim, float dt, float gx,float gy){
+static void combined_particle_grid_buoyancy_diffuse(FluidSim *sim, float dt, float gx,float gy){
     ParticleSet *p = &sim->particles;
     FluidGrid *g = &sim->grid;
 
@@ -471,8 +471,15 @@ static void combined_particle_grid_buoyancy(FluidSim *sim, float dt, float gx,fl
     memset(g->v_weight, 0, sizeof(g->v_weight));
 
     // Deposit each particle's velocity into the grid.
+
+    float alpha = clampf(
+        EXCHANGERATE * dt,
+        0.0f, 1.0f
+    );
     for (int i = 0; i < p->count; i++) {
-        //apply buoyancy first
+        //diffuse temps
+        diffuse_lambda(g,p,i,alpha);
+        //apply buoyancy 
         buoyancy_lambda(p, i, dt, gx, gy);
         //then push particles to grid
         float x = p->x[i];
@@ -709,9 +716,10 @@ void fluid_step(FluidSim *sim, float dt, float gx, float gy)
 
     // 1. Apply external forces to particles.
     //conduct_temp(sim,dt);
-    diffuse_temperature(sim,dt);
+    conduct_and_deposit_temp(sim,dt);
+    //diffuse_temperature(sim,dt);
     // 2. Transfer particle velocities onto the grid.
-    combined_particle_grid_buoyancy(sim,dt,gx,gy);
+    combined_particle_grid_buoyancy_diffuse(sim,dt,gx,gy);
     save_grid_velocity(sim);
     apply_surface_tension(sim, dt);
 

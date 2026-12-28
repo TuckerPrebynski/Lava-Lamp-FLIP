@@ -89,7 +89,7 @@ float cooler_strength(float y)
         0.0f, 1.0f
     );
 }
-static void conduct_and_deposit_temp(
+void conduct_and_deposit_temp(
     FluidSim *sim, float dt)
 {
     ParticleSet *p = &sim->particles;
@@ -145,9 +145,24 @@ static void conduct_and_deposit_temp(
     }
 }
 
+void diffuse_lambda(FluidGrid *g, ParticleSet *p,int i, float alpha){
+    Stencil s = make_stencil(
+        p->x[i] - 0.5f,
+        p->y[i] - 0.5f,
+        SIM_W, SIM_H
+    );
+
+    float local_temp =
+        sample(g->temperature, &s);
+
+    p->temperature[i] +=
+        alpha *
+        (local_temp - p->temperature[i]);
+}
+
+
 void diffuse_temperature(FluidSim *sim, float dt)
 {
-    conduct_and_deposit_temp(sim,dt);
     FluidGrid *g = &sim->grid;
     ParticleSet *p = &sim->particles;
 
