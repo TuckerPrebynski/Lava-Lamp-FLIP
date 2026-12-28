@@ -444,6 +444,76 @@ void fluid_paint(FluidSim *sim, float u, float v, int add) {
     }
     fluid_rebuild_wax(sim);
 }
+static inline void buoyancy_lambda(ParticleSet *p,int i, float dt, float gx, float gy){
+        float T = p->temperature[i];
+        float relative_density;
+
+        if (p->phase[i] == PHASE_WAX) {
+            relative_density =
+                WAX_BETA * (WAX_NEUTRAL - T);
+        } else {
+            relative_density =
+                BACKGROUND_BETA * (BACKGROUND_REF - T);
+        }
+
+        p->vx[i] += relative_density * gx * dt;
+        p->vy[i] += relative_density * gy * dt;
+}
+void combined_particle_grid_buoyancy(FluidSim *sim, float dt, float gx,float gy){
+    ParticleSet *p = &sim->particles;
+    FluidGrid *g = &sim->grid;
+
+    // Reset accumulated velocity and weights.
+    memset(g->u, 0, sizeof(g->u));
+    memset(g->v, 0, sizeof(g->v));
+
+    memset(g->u_weight, 0, sizeof(g->u_weight));
+    memset(g->v_weight, 0, sizeof(g->v_weight));
+
+    // Deposit each particle's velocity into the grid.
+    for (int i = 0; i < p->count; i++) {
+        //apply buoyancy first
+        buoyancy_lambda(p, i, dt, gx, gy);
+        //then push particles to grid
+        float x = p->x[i];
+        float y = p->y[i];
+
+        Stencil su = make_stencil(
+            x, y - 0.5f,
+            SIM_W + 1, SIM_H
+        );
+
+        Stencil sv = make_stencil(
+            x - 0.5f, y,
+            SIM_W, SIM_H + 1
+        );
+
+        deposit(
+            g->u, g->u_weight,
+            &su, p->vx[i]
+        );
+
+        deposit(
+            g->v, g->v_weight,
+            &sv, p->vy[i]
+        );
+    }
+
+    // Normalize horizontal velocities.
+    for (int i = 0; i < (SIM_W + 1) * SIM_H; i++) {
+        if (g->u_weight[i] > 0.0f) {
+            g->u[i] /= g->u_weight[i];
+        }
+    }
+
+    // Normalize vertical velocities.
+    for (int i = 0; i < SIM_W * (SIM_H + 1); i++) {
+        if (g->v_weight[i] > 0.0f) {
+            g->v[i] /= g->v_weight[i];
+        }
+    }
+}
+
 
 void particle_grid(FluidSim *sim)
 {
@@ -498,30 +568,7 @@ void particle_grid(FluidSim *sim)
         }
     }
 }
-void grid_particlei(FluidSim *sim)
-{
-    ParticleSet *p = &sim->particles;
-    FluidGrid *g = &sim->grid;
 
-    for (int i = 0; i < p->count; i++) {
-
-        float x = p->x[i];
-        float y = p->y[i];
-
-        Stencil su = make_stencil(
-            x, y - 0.5f,
-            SIM_W + 1, SIM_H
-        );
-
-        Stencil sv = make_stencil(
-            x - 0.5f, y,
-            SIM_W, SIM_H + 1
-        );
-
-        p->vx[i] = sample(g->u, &su);
-        p->vy[i] = sample(g->v, &sv);
-    }
-}
 void grid_particle(FluidSim *sim)
 {
     ParticleSet *p = &sim->particles;
@@ -765,10 +812,11 @@ void fluid_step(FluidSim *sim, float dt, float gx, float gy)
     conduct_temp(sim,dt);
     diffuse_temperature(sim,dt);
     //apply_wax_buoyancy(sim, dt, gx, gy);
-    apply_buoyancy(sim, dt, gx, gy);
+    //apply_buoyancy(sim, dt, gx, gy);
     //apply_gravity(sim,dt,gx,gy);
     // 2. Transfer particle velocities onto the grid.
-    particle_grid(sim);
+    //particle_grid(sim);
+    combined_particle_grid_buoyancy(sim,dt,gx,gy);
     save_grid_velocity(sim);
     apply_surface_tension(sim, dt);
 
