@@ -165,13 +165,7 @@ void fluid_clear(FluidSim *sim) {
     sim->particles.count = 0;
     memset(&sim->grid, 0, sizeof(sim->grid));
 }
-static void save_grid_velocity(FluidSim *sim)
-{
-    FluidGrid *g = &sim->grid;
 
-    memcpy(g->u_old, g->u, sizeof(g->u));
-    memcpy(g->v_old, g->v, sizeof(g->v));
-}
 void fluid_reset(FluidSim *sim)
 {
     memset(sim, 0, sizeof(*sim));
@@ -468,8 +462,8 @@ static void combined_particle_grid_buoyancy_diffuse(FluidSim *sim, float dt, flo
     memset(g->u, 0, sizeof(g->u));
     memset(g->v, 0, sizeof(g->v));
 
-    memset(g->u_weight, 0, sizeof(g->u_weight));
-    memset(g->v_weight, 0, sizeof(g->v_weight));
+    memset(g->u_scratch, 0, sizeof(g->u_scratch));
+    memset(g->v_scratch, 0, sizeof(g->v_scratch));
 
     // Deposit each particle's velocity into the grid.
 
@@ -497,28 +491,31 @@ static void combined_particle_grid_buoyancy_diffuse(FluidSim *sim, float dt, flo
         );
 
         deposit(
-            g->u, g->u_weight,
+            g->u, g->u_scratch,
             &su, p->vx[i]
         );
 
         deposit(
-            g->v, g->v_weight,
+            g->v, g->v_scratch,
             &sv, p->vy[i]
         );
     }
 
     // Normalize horizontal velocities.
     for (int i = 0; i < (SIM_W + 1) * SIM_H; i++) {
-        if (g->u_weight[i] > 0.0f) {
-            g->u[i] /= g->u_weight[i];
-        }
+
+        if (g->u_scratch[i] > 0.0f)
+            g->u[i] /= g->u_scratch[i];
+
+        g->u_scratch[i] = g->u[i];
     }
 
     // Normalize vertical velocities.
     for (int i = 0; i < SIM_W * (SIM_H + 1); i++) {
-        if (g->v_weight[i] > 0.0f) {
-            g->v[i] /= g->v_weight[i];
-        }
+        if (g->v_scratch[i] > 0.0f)
+            g->v[i] /= g->v_scratch[i];
+
+        g->v_scratch[i] = g->v[i];
     }
 }
 
@@ -557,7 +554,7 @@ inline static void advect_lambda(ParticleSet *p, int i, float dt){
 
 }
 //contatins grid_particle advect particles 
-inline void wax_desity_lamda(ParticleSet *p, FluidGrid *g,int i){
+inline static void wax_desity_lamda(ParticleSet *p, FluidGrid *g,int i){
         // Cell-centered interpolation stencil.
         Stencil s = make_stencil(
             p->x[i] - 0.5f,
@@ -579,7 +576,7 @@ inline void wax_desity_lamda(ParticleSet *p, FluidGrid *g,int i){
             }
         }
 }
-inline void wax_fraction_lamda(ParticleSet *p, FluidGrid *g){
+inline void wax_fraction_lamda(FluidGrid *g){
     for (int j = 0; j < SIM_CELLS; j++) {
 
         if (g->particle_density[j] > 1e-6f) {
@@ -622,8 +619,8 @@ static void grid_particle_advect(FluidSim *sim, float dt){
         float pic_y = sample(g->v, &sv);
 
         // Sample the previous grid velocity.
-        float old_x = sample(g->u_old, &su);
-        float old_y = sample(g->v_old, &sv);
+        float old_x = sample(g->u_scratch, &su);
+        float old_y = sample(g->v_scratch, &sv);
 
         // FLIP: preserve particle momentum and
         // incorporate the change in grid velocity.
@@ -642,7 +639,7 @@ static void grid_particle_advect(FluidSim *sim, float dt){
         advect_lambda(p,i,dt);
         wax_desity_lamda(p,g,i);
     }
-    wax_fraction_lamda(p,g);
+    wax_fraction_lamda(g);
 }
 void grid_divergence(FluidSim *sim)
 {
@@ -761,7 +758,6 @@ void fluid_step(FluidSim *sim, float dt, float gx, float gy)
     //diffuse_temperature(sim,dt);
     // 2. Transfer particle velocities onto the grid.
     combined_particle_grid_buoyancy_diffuse(sim,dt,gx,gy);
-    save_grid_velocity(sim);
     apply_surface_tension(sim, dt);
 
     // 3. Make the grid velocity field incompressible.

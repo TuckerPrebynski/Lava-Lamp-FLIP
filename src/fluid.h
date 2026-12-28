@@ -47,11 +47,9 @@ typedef struct {
     float u[(SIM_W + 1) * SIM_H];
     float v[SIM_W * (SIM_H + 1)];
 
-    // Accumulated weights for particle -> grid transfer
-    float u_weight[(SIM_W + 1) * SIM_H];
-    float v_weight[SIM_W * (SIM_H + 1)];
-    float u_old[(SIM_W + 1) * SIM_H];
-    float v_old[SIM_W * (SIM_H + 1)];
+    // Accumulated weights for particle -> grid transfer and old u/v
+    float u_scratch[(SIM_W + 1) * SIM_H];
+    float v_scratch[SIM_W * (SIM_H + 1)];
     // Incompressibility calculations
     float divergence[SIM_CELLS];
 
@@ -85,7 +83,6 @@ int particle_add(ParticleSet *p, float x, float y,
 void particle_remove_swap(ParticleSet *p, uint16_t index);
 
 /* Recompute occupancy from particles; call after moving/adding/removing. */
-void fluid_rebuild_wax(FluidSim *sim);
 
 /* Render/interaction helpers; u and v are normalized 0..1 coordinates. */
 float fluid_sample_wax(const FluidSim *sim, float u, float v);

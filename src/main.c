@@ -86,7 +86,6 @@ static void reset_scene(bool warm_cold, bool empty_wax)
             sim.particles.temperature[i] = 0.5f;
         }
     }
-    fluid_rebuild_wax(&sim);
 }
 
 /* The existing fluid_paint() adds/removes particles, which is inappropriate
@@ -104,7 +103,6 @@ static void paint_phase(float u, float v, bool add)
             p->temperature[i] = 0.5f;
         }
     }
-    fluid_rebuild_wax(&sim);
 }
 
 static void build_frame(void)
