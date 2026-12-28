@@ -96,9 +96,9 @@ void fluid_paint(FluidSim *sim, float u, float v, int add);
 void fluid_step(FluidSim *sim, float dt, float gx, float gy);
 
 //project particles onto grid
-void particle_grid(FluidSim *sim);
+//void particle_grid(FluidSim *sim);
 //push grid back onto particles
-void grid_particle(FluidSim *sim);
+//void grid_particle(FluidSim *sim);
 //force incompressibility
 void grid_divergence(FluidSim *sim);
 void grid_project(FluidSim *sim, int iterations, float dt);

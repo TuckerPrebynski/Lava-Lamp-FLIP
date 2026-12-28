@@ -444,7 +444,7 @@ void fluid_paint(FluidSim *sim, float u, float v, int add) {
     }
     fluid_rebuild_wax(sim);
 }
-static inline void buoyancy_lambda(ParticleSet *p,int i, float dt, float gx, float gy){
+inline static void buoyancy_lambda(ParticleSet *p,int i, float dt, float gx, float gy){
         float T = p->temperature[i];
         float relative_density;
 
@@ -515,60 +515,7 @@ static void combined_particle_grid_buoyancy(FluidSim *sim, float dt, float gx,fl
 }
 
 
-void particle_grid(FluidSim *sim)
-{
-    ParticleSet *p = &sim->particles;
-    FluidGrid *g = &sim->grid;
-
-    // Reset accumulated velocity and weights.
-    memset(g->u, 0, sizeof(g->u));
-    memset(g->v, 0, sizeof(g->v));
-
-    memset(g->u_weight, 0, sizeof(g->u_weight));
-    memset(g->v_weight, 0, sizeof(g->v_weight));
-
-    // Deposit each particle's velocity into the grid.
-    for (int i = 0; i < p->count; i++) {
-
-        float x = p->x[i];
-        float y = p->y[i];
-
-        Stencil su = make_stencil(
-            x, y - 0.5f,
-            SIM_W + 1, SIM_H
-        );
-
-        Stencil sv = make_stencil(
-            x - 0.5f, y,
-            SIM_W, SIM_H + 1
-        );
-
-        deposit(
-            g->u, g->u_weight,
-            &su, p->vx[i]
-        );
-
-        deposit(
-            g->v, g->v_weight,
-            &sv, p->vy[i]
-        );
-    }
-
-    // Normalize horizontal velocities.
-    for (int i = 0; i < (SIM_W + 1) * SIM_H; i++) {
-        if (g->u_weight[i] > 0.0f) {
-            g->u[i] /= g->u_weight[i];
-        }
-    }
-
-    // Normalize vertical velocities.
-    for (int i = 0; i < SIM_W * (SIM_H + 1); i++) {
-        if (g->v_weight[i] > 0.0f) {
-            g->v[i] /= g->v_weight[i];
-        }
-    }
-}
-static void inline advect_lambda(ParticleSet *p, int i, float dt){
+inline static void advect_lambda(ParticleSet *p, int i, float dt){
         float x = p->x[i] + p->vx[i] * dt;
         float y = p->y[i] + p->vy[i] * dt;
 
@@ -648,51 +595,6 @@ static void grid_particle_advect(FluidSim *sim, float dt){
         advect_lambda(p,i,dt);
     }
 
-}
-void grid_particle(FluidSim *sim)
-{
-    ParticleSet *p = &sim->particles;
-    FluidGrid *g = &sim->grid;
-
-    const float flip_ratio = 0.5f;
-
-    for (int i = 0; i < p->count; i++) {
-
-        float x = p->x[i];
-        float y = p->y[i];
-
-        Stencil su = make_stencil(
-            x, y - 0.5f,
-            SIM_W + 1, SIM_H
-        );
-
-        Stencil sv = make_stencil(
-            x - 0.5f, y,
-            SIM_W, SIM_H + 1
-        );
-
-        // PIC: sample the new grid velocity.
-        float pic_x = sample(g->u, &su);
-        float pic_y = sample(g->v, &sv);
-
-        // Sample the previous grid velocity.
-        float old_x = sample(g->u_old, &su);
-        float old_y = sample(g->v_old, &sv);
-
-        // FLIP: preserve particle momentum and
-        // incorporate the change in grid velocity.
-        float flip_x = p->vx[i] + pic_x - old_x;
-        float flip_y = p->vy[i] + pic_y - old_y;
-
-        // Blend both results.
-        p->vx[i] =
-            (1.0f - flip_ratio) * pic_x +
-            flip_ratio * flip_x;
-
-        p->vy[i] =
-            (1.0f - flip_ratio) * pic_y +
-            flip_ratio * flip_y;
-    }
 }
 void grid_divergence(FluidSim *sim)
 {
@@ -803,87 +705,7 @@ void grid_project(FluidSim *sim, int iterations, float dt)
 
     grid_boundaries(g);
 }
-static void advect_particles(FluidSim *sim, float dt)
-{
-    if (dt <= 0.0f) return;
 
-    ParticleSet *p = &sim->particles;
-
-    const float margin = 0.05f;
-
-    const float xmin = margin;
-    const float xmax = (float)SIM_W - margin;
-
-    const float ymin = margin;
-    const float ymax = (float)SIM_H - margin;
-
-    for (uint16_t i = 0; i < p->count; i++) {
-
-        float x = p->x[i] + p->vx[i] * dt;
-        float y = p->y[i] + p->vy[i] * dt;
-
-        // Left and right walls
-        if (x < xmin) {
-            x = xmin;
-            if (p->vx[i] < 0.0f)
-                p->vx[i] = 0.0f;
-        }
-        else if (x > xmax) {
-            x = xmax;
-            if (p->vx[i] > 0.0f)
-                p->vx[i] = 0.0f;
-        }
-
-        // Top and bottom walls
-        if (y < ymin) {
-            y = ymin;
-            if (p->vy[i] < 0.0f)
-                p->vy[i] = 0.0f;
-        }
-        else if (y > ymax) {
-            y = ymax;
-            if (p->vy[i] > 0.0f)
-                p->vy[i] = 0.0f;
-        }
-
-        p->x[i] = x;
-        p->y[i] = y;
-    }
-}
-static void apply_buoyancy(
-    FluidSim *sim,
-    float dt,
-    float gx,
-    float gy)
-{
-    ParticleSet *p = &sim->particles;
-
-    const float wax_beta = 0.5f;
-    const float background_beta = 0.18f;
-
-    const float wax_neutral = 0.55f;
-    const float background_ref = 0.5f;
-
-    for (int i = 0; i < p->count; i++) {
-
-        float T = p->temperature[i];
-        float relative_density;
-
-        if (p->phase[i] == PHASE_WAX) {
-
-            relative_density =
-                wax_beta * (wax_neutral - T);
-
-        } else {
-
-            relative_density =
-                background_beta * (background_ref - T);
-        }
-
-        p->vx[i] += relative_density * gx * dt;
-        p->vy[i] += relative_density * gy * dt;
-    }
-}
 void fluid_step(FluidSim *sim, float dt, float gx, float gy)
 {
     if (dt <= 0.0f) return;
