@@ -459,7 +459,7 @@ static inline void buoyancy_lambda(ParticleSet *p,int i, float dt, float gx, flo
         p->vx[i] += relative_density * gx * dt;
         p->vy[i] += relative_density * gy * dt;
 }
-void combined_particle_grid_buoyancy(FluidSim *sim, float dt, float gx,float gy){
+static void combined_particle_grid_buoyancy(FluidSim *sim, float dt, float gx,float gy){
     ParticleSet *p = &sim->particles;
     FluidGrid *g = &sim->grid;
 
@@ -568,7 +568,87 @@ void particle_grid(FluidSim *sim)
         }
     }
 }
+static void inline advect_lambda(ParticleSet *p, int i, float dt){
+        float x = p->x[i] + p->vx[i] * dt;
+        float y = p->y[i] + p->vy[i] * dt;
 
+        // Left and right walls
+        if (x < XMIN) {
+            x = XMIN;
+            if (p->vx[i] < 0.0f)
+                p->vx[i] = 0.0f;
+        }
+        else if (x > XMAX) {
+            x = XMAX;
+            if (p->vx[i] > 0.0f)
+                p->vx[i] = 0.0f;
+        }
+
+        // Top and bottom walls
+        if (y < YMIN) {
+            y = YMIN;
+            if (p->vy[i] < 0.0f)
+                p->vy[i] = 0.0f;
+        }
+        else if (y > YMAX) {
+            y = YMAX;
+            if (p->vy[i] > 0.0f)
+                p->vy[i] = 0.0f;
+        }
+
+        p->x[i] = x;
+        p->y[i] = y;
+
+
+}
+
+static void grid_particle_advect(FluidSim *sim, float dt){
+    ParticleSet *p = &sim->particles;
+    FluidGrid *g = &sim->grid;
+
+    const float flip_ratio = 0.5f;
+
+    for (int i = 0; i < p->count; i++) {
+
+        float x = p->x[i];
+        float y = p->y[i];
+
+        Stencil su = make_stencil(
+            x, y - 0.5f,
+            SIM_W + 1, SIM_H
+        );
+
+        Stencil sv = make_stencil(
+            x - 0.5f, y,
+            SIM_W, SIM_H + 1
+        );
+
+        // PIC: sample the new grid velocity.
+        float pic_x = sample(g->u, &su);
+        float pic_y = sample(g->v, &sv);
+
+        // Sample the previous grid velocity.
+        float old_x = sample(g->u_old, &su);
+        float old_y = sample(g->v_old, &sv);
+
+        // FLIP: preserve particle momentum and
+        // incorporate the change in grid velocity.
+        float flip_x = p->vx[i] + pic_x - old_x;
+        float flip_y = p->vy[i] + pic_y - old_y;
+
+        // Blend both results.
+        p->vx[i] =
+            (1.0f - flip_ratio) * pic_x +
+            flip_ratio * flip_x;
+
+        p->vy[i] =
+            (1.0f - flip_ratio) * pic_y +
+            flip_ratio * flip_y;
+        //apply particle velocity
+        advect_lambda(p,i,dt);
+    }
+
+}
 void grid_particle(FluidSim *sim)
 {
     ParticleSet *p = &sim->particles;
@@ -811,11 +891,7 @@ void fluid_step(FluidSim *sim, float dt, float gx, float gy)
     // 1. Apply external forces to particles.
     conduct_temp(sim,dt);
     diffuse_temperature(sim,dt);
-    //apply_wax_buoyancy(sim, dt, gx, gy);
-    //apply_buoyancy(sim, dt, gx, gy);
-    //apply_gravity(sim,dt,gx,gy);
     // 2. Transfer particle velocities onto the grid.
-    //particle_grid(sim);
     combined_particle_grid_buoyancy(sim,dt,gx,gy);
     save_grid_velocity(sim);
     apply_surface_tension(sim, dt);
@@ -823,10 +899,10 @@ void fluid_step(FluidSim *sim, float dt, float gx, float gy)
     // 3. Make the grid velocity field incompressible.
     grid_project(sim, 80, dt);
     // 4. Transfer corrected velocities back to particles.
-    grid_particle(sim);
+    grid_particle_advect(sim,dt);
 
     // 5. Move particles.
-    advect_particles(sim, dt);
+    //advect_particles(sim, dt);
 
     // 6. Recalculate density and wax fraction.
     fluid_rebuild_wax(sim);

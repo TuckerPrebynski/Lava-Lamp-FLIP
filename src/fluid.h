@@ -14,6 +14,12 @@ enum { PHASE_BACKGROUND = 0, PHASE_WAX = 1 };
 #define WAX_NEUTRAL 0.55f 
 #define BACKGROUND_REF 0.5f
 
+//advect defines
+#define MARGIN 0.05f 
+#define XMIN MARGIN
+#define XMAX ((float)SIM_W - MARGIN)
+#define YMIN MARGIN
+#define YMAX ((float)SIM_H - MARGIN)
 
 
 /* Structure-of-arrays: dense entries [0, count); no per-particle allocation.
