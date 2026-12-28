@@ -459,6 +459,7 @@ inline static void buoyancy_lambda(ParticleSet *p,int i, float dt, float gx, flo
         p->vx[i] += relative_density * gx * dt;
         p->vy[i] += relative_density * gy * dt;
 }
+//contains 
 static void combined_particle_grid_buoyancy_diffuse(FluidSim *sim, float dt, float gx,float gy){
     ParticleSet *p = &sim->particles;
     FluidGrid *g = &sim->grid;
@@ -555,12 +556,51 @@ inline static void advect_lambda(ParticleSet *p, int i, float dt){
 
 
 }
+//contatins grid_particle advect particles 
+inline void wax_desity_lamda(ParticleSet *p, FluidGrid *g,int i){
+        // Cell-centered interpolation stencil.
+        Stencil s = make_stencil(
+            p->x[i] - 0.5f,
+            p->y[i] - 0.5f,
+            SIM_W, SIM_H
+        );
 
+        for (int k = 0; k < 4; k++) {
+
+            int j = s.index[k];
+            float w = s.weight[k];
+
+            // Every particle contributes to total density.
+            g->particle_density[j] += w;
+
+            // Only wax particles contribute to wax density.
+            if (p->phase[i] == PHASE_WAX) {
+                g->wax_fraction[j] += w;
+            }
+        }
+}
+inline void wax_fraction_lamda(ParticleSet *p, FluidGrid *g){
+    for (int j = 0; j < SIM_CELLS; j++) {
+
+        if (g->particle_density[j] > 1e-6f) {
+            g->wax_fraction[j] /=
+                g->particle_density[j];
+        }
+    }
+}
+//contains grid_particle, advect, and wax density calcs
 static void grid_particle_advect(FluidSim *sim, float dt){
     ParticleSet *p = &sim->particles;
     FluidGrid *g = &sim->grid;
 
     const float flip_ratio = 0.5f;
+    //clear old density fields
+    memset(g->particle_density, 0,
+           sizeof(g->particle_density));
+
+    memset(g->wax_fraction, 0,
+           sizeof(g->wax_fraction));
+
 
     for (int i = 0; i < p->count; i++) {
 
@@ -600,8 +640,9 @@ static void grid_particle_advect(FluidSim *sim, float dt){
             flip_ratio * flip_y;
         //apply particle velocity
         advect_lambda(p,i,dt);
+        wax_desity_lamda(p,g,i);
     }
-
+    wax_fraction_lamda(p,g);
 }
 void grid_divergence(FluidSim *sim)
 {
@@ -732,5 +773,5 @@ void fluid_step(FluidSim *sim, float dt, float gx, float gy)
     //advect_particles(sim, dt);
 
     // 6. Recalculate density and wax fraction.
-    fluid_rebuild_wax(sim);
+    //fluid_rebuild_wax(sim);
 }
